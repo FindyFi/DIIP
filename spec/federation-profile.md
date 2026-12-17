@@ -4,7 +4,7 @@
 
 This specification profiles [[ref: OpenID Federation]] for use with digital credentials, specifically focusing on credential issuance via OpenID for Verifiable Credential Issuance ([[ref: OID4VCI]]) and credential presentation via OpenID for Verifiable Presentations ([[ref: OID4VP]]).
 
-The profile simplifies federation usage by limiting scope to trust chain resolution and metadata discovery, while omitting more complex features such as federation policies and trust marks.
+The profile simplifies federation usage by limiting scope to trust chain resolution and metadata discovery, while omitting more complex features such as metadata policies, constraints, and trust marks.
 
 #### Scope
 
@@ -16,7 +16,7 @@ This profile applies to:
 
 This profile does not apply to and does not require conforming implementations to support:
 
-- Chapter 6 (Federation Policy)
+- Chapter 6 (Federation Policy), except for applying the `metadata` of a Subordinate Statement as described in [Metadata Resolution](#metadata-resolution)
 - Chapter 7 (Trust Marks)
 - Chapter 12 (OpenID Connect Client Registration)
 
@@ -32,11 +32,85 @@ This specification uses the terms defined in [[ref: OpenID Federation]], [[ref: 
 
 **Trust Chain**: As defined in [[ref: OpenID Federation]], a sequence of Entity Statements from a Leaf Entity through intermediate entities to a Trust Anchor.
 
+**Subordinate Statement**: As defined in [[ref: OpenID Federation]], an Entity Statement that a superior entity (a Trust Anchor or an Intermediate) issues about an entity directly below it, its Immediate Subordinate.
+
+**Resolved Metadata**: The metadata that is used when interacting with an entity, as defined in [[ref: OpenID Federation]]. This profile does not use metadata policies, so the Resolved Metadata is the metadata in the entity's Entity Configuration with the `metadata` of the Subordinate Statement about the entity applied to it.
+
 **Issuer**: The role of the entity issuing credentials as defined in [[ref: W3C VCDM]]
 
 **Credential Issuer**: The technical service used to issue credentials as defined in [[ref: OID4VCI]]
 
 **Verifier**: The entity that requests, receives, and validates Presentations as defined in [[ref: OID4VCI]]. Note that this specification does not distinguish the role and the technical service of the verifier the same way it does for Issuer and Credential Issuer. For the purposes of this specification Verifier may refer to either the role or the technical service. (Thus, the reference to the definition in [[ref: OID4VCI]] and not the one in [[ref: OID4VP]].)
+
+### Metadata Resolution
+
+An entity describes itself in its Entity Configuration. Its Immediate Superior in the Trust Chain can set some of the same metadata parameters in the Subordinate Statement about the entity, for example to state the name under which it has verified the entity.
+
+**Requirement: Wallets and Verifiers MUST use the Resolved Metadata of an entity, not the metadata in its Entity Configuration alone.**
+
+**Requirement: To obtain the Resolved Metadata, Wallets and Verifiers MUST resolve and validate a Trust Chain from the entity to a Trust Anchor they trust, and apply the `metadata` claim of the Subordinate Statement about the entity, if there is one, to the metadata in the Entity Configuration:**
+
+- **A parameter in the Subordinate Statement replaces the parameter with the same name under the same Entity Type Identifier. The whole value is replaced: arrays and objects are not merged. If the Entity Configuration does not have the parameter, it is added.**
+- **Entity Type Identifiers that are not in the Entity Configuration are ignored.**
+- **Only the Subordinate Statement about the entity itself is applied. The `metadata` in statements about the Intermediates above it has no effect on the entity.**
+
+These rules are the ones in chapters 3.1.1 and 6.1.4.2 of [[ref: OpenID Federation]].
+
+Wallets and Verifiers are not required to support metadata policies or constraints. Intermediates and Trust Anchors in ecosystems that use this profile SHOULD NOT rely on them, because some implementations ignore them.
+
+#### Example: Resolved Metadata
+
+This non-normative example shows the `metadata` claim of a Verifier's Entity Configuration:
+
+```json
+{
+  "federation_entity": {
+    "display_name": "Best Shop",
+    "logo_uri": "https://credential-verifier.example/logo.png"
+  },
+  "openid_credential_verifier": {
+    "vp_formats_supported": {
+      "dc+sd-jwt": {
+        "sd-jwt_alg_values": ["ES256"],
+        "kb-jwt_alg_values": ["ES256"]
+      }
+    }
+  }
+}
+```
+
+The Trust Anchor has verified the name of the Verifier and the organization behind it. The Subordinate Statement about the Verifier has this `metadata` claim:
+
+```json
+{
+  "federation_entity": {
+    "display_name": "Example Shop",
+    "organization_name": "Example Shop Ltd"
+  }
+}
+```
+
+The Resolved Metadata of the Verifier is:
+
+```json
+{
+  "federation_entity": {
+    "display_name": "Example Shop",
+    "logo_uri": "https://credential-verifier.example/logo.png",
+    "organization_name": "Example Shop Ltd"
+  },
+  "openid_credential_verifier": {
+    "vp_formats_supported": {
+      "dc+sd-jwt": {
+        "sd-jwt_alg_values": ["ES256"],
+        "kb-jwt_alg_values": ["ES256"]
+      }
+    }
+  }
+}
+```
+
+The Wallet shows the name "Example Shop" to the user.
 
 ### Credential Issuance
 
@@ -50,7 +124,7 @@ The Credential Issuer's Entity Configuration can be found using the method descr
 
 **Requirement: The Credential Issuer MUST place the OpenID4VCI issuer metadata into the Entity Configuration, in the `openid_credential_issuer` Entity Type Identifier.**
 
-**Requirement: If the `openid_credential_issuer` Entity Type Identifier is found in the Entity Configuration, the Wallet MUST use only this medatada and ignore the regular issuer metadata published in the well-known location defined in [[ref: OID4VCI]].**
+**Requirement: If the `openid_credential_issuer` Entity Type Identifier is found in the Entity Configuration, the Wallet MUST use only the `openid_credential_issuer` metadata in the Credential Issuer's Resolved Metadata and ignore the regular issuer metadata published in the well-known location defined in [[ref: OID4VCI]].**
 
 **Requirement: The Credential Issuer MUST place the public key material of the keys it uses to sign Digital Credentials in the `jwks` property of the `vc_issuer` Entity Type Identifier using the syntax specified in the chapter 5.2.1. of the [[ref: OpenID Federation]].**
 
@@ -58,7 +132,7 @@ The Credential Issuer's Entity Configuration can be found using the method descr
 
 The Credential Issuer MAY place additional metadata into the `federation_entity` Entity Type Identifier.
 
-**Requirement: The Wallet MUST use the value of the `display_name` property in the `federation_entity` Entity Type Identifier when showing information about the Credential Issuer to the user of the Wallet.**
+**Requirement: The Wallet MUST use the value of the `display_name` property in the `federation_entity` Entity Type Identifier of the Resolved Metadata when showing information about the Credential Issuer to the user of the Wallet.**
 
 #### Example: Credential Issuer Entity Configuration
 
@@ -207,12 +281,12 @@ If the Issuer chooses to make this kind of distinction between the entity issuin
 
 The Verifier MAY place additional metadata into the `federation_entity` Entity Type Identifier.
 
-**Requirement: The Wallet MUST use the value of the `display_name` property in the `federation_entity` Entity Type Identifier when showing information about the Verifier to the user of the Wallet.**
+**Requirement: The Wallet MUST use the value of the `display_name` property in the `federation_entity` Entity Type Identifier of the Resolved Metadata when showing information about the Verifier to the user of the Wallet.**
 
 ### Trust Establishment
 
 **Requirement: To establish trust with the Issuer (ensure that the Issuer can be trusted), the Verifier MUST resolve the Trust Chain from the Issuer's Entity Configuration until it finds a Federation Entity it trusts.**
-**Requirement: The Verifier MUST verify that the credential is signed with a key included in the `vc_issuer` metadata in the Entity Configuration of the Issuer. The `jwks` property in the `vc_issuer` must contain a key with the `kid` value equal to the `kid` header in the [[ref: SD-JWT VC]] credential.**
+**Requirement: The Verifier MUST verify that the credential is signed with a key included in the `vc_issuer` metadata in the Resolved Metadata of the Issuer. The `jwks` property in the `vc_issuer` must contain a key with the `kid` value equal to the `kid` header in the [[ref: SD-JWT VC]] credential.**
 
 #### Example: Verifier Entity Configuration
 
