@@ -276,6 +276,16 @@ The following JSON document is a non-normative example of the decoded payload of
 
 ### Subordinate Statements
 
-Intermediaries and Trust Anchors MAY authorize their subordinates to issue or request certain credential types by placing metadata values like `openid_credential_issuer.credential_configurations_supported` or `openid_credential_verifier.dcql_query` in the Subordinate Statements.
+Intermediates and Trust Anchors MAY place `metadata` in the Subordinate Statements about their subordinates, for example to state the `display_name` and `organization_name` they have verified. According to [[ref: OpenID Federation]], these values replace the ones in the subordinate's own Entity Configuration, one whole parameter at a time.
 
-The meaning of such statements SHOULD be specified in ecosystem rulebooks and are out of the scope of this specification.
+A copy of a subordinate's metadata therefore hides every later change that the subordinate makes. For this reason, Intermediates and Trust Anchors SHOULD include only parameters that they verify or decide themselves, and keep them up to date.
+
+The meaning of the included parameters, such as what has been verified and how, SHOULD be specified in ecosystem rulebooks and is out of the scope of this specification.
+
+#### Authorization of Credential Types
+
+Intermediates and Trust Anchors SHOULD NOT use the `metadata` of a Subordinate Statement to authorize their subordinates to issue or request certain credential types. A value such as `openid_credential_issuer.credential_configurations_supported` duplicates information that the subordinate maintains, and replaces it as a whole. The subordinate then cannot change it until its superior has updated the statement, and an outdated statement can make issuance fail.
+
+Ecosystems that need to authorize Issuers or Verifiers SHOULD use Trust Marks, as defined in chapter 7 of [[ref: OpenID Federation]]. A Trust Mark is added to the Entity Configuration of the authorized entity without changing its other metadata. It can also be issued by another authority than the superior of the entity, if the Trust Anchor allows it.
+
+The types of the Trust Marks, who issues them, and what they authorize need to be specified in ecosystem rulebooks. Wallets and Verifiers are not required to support Trust Marks, and MUST ignore Trust Marks of types they do not know.
